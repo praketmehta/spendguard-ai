@@ -1,0 +1,340 @@
+{
+  "statement_id": "eval-stmt-india-q1-2026",
+  "description": "3-month Indian bank & UPI statement ground-truth dataset (HDFC/ICICI/SBI/Axis/ACH/POS)",
+  "transactions": [
+    {
+      "date": "2026-01-01T09:00:00",
+      "raw_desc": "NEFT CR-HDFC0000240-ACME TECH PVT LTD SALARY-N260101001",
+      "amount": 125000.0,
+      "type": "credit",
+      "expected_merchant": "Salary",
+      "expected_category": "salary_income"
+    },
+    {
+      "date": "2026-01-03T10:15:00",
+      "raw_desc": "IMPS-OUT/601031234567/HOUSE RENT PAYMENT-RAMESH",
+      "amount": 28000.0,
+      "type": "debit",
+      "expected_merchant": "Rent Payment",
+      "expected_category": "rent_housing"
+    },
+    {
+      "date": "2026-01-05T13:20:00",
+      "raw_desc": "UPI/DR/601051111111/SWIGGY/ICIC/swiggy@icici/Lunch",
+      "amount": 450.0,
+      "type": "debit",
+      "expected_merchant": "Swiggy",
+      "expected_category": "food_delivery"
+    },
+    {
+      "date": "2026-01-05T20:10:00",
+      "raw_desc": "ACH D- NETFLIX ENTERTAINMENT SERVICES-981234",
+      "amount": 649.0,
+      "type": "debit",
+      "expected_merchant": "Netflix",
+      "expected_category": "subscriptions"
+    },
+    {
+      "date": "2026-01-08T18:45:00",
+      "raw_desc": "TO TRANSFER-UPI/DR/601082222222/ZOMATO/SBIN/zomato@okhdfcbank/Dinner",
+      "amount": 550.0,
+      "type": "debit",
+      "expected_merchant": "Zomato",
+      "expected_category": "food_delivery"
+    },
+    {
+      "date": "2026-01-10T08:00:00",
+      "raw_desc": "NACH-DB-SPOTIFY INDIA PVT LTD-77412",
+      "amount": 119.0,
+      "type": "debit",
+      "expected_merchant": "Spotify",
+      "expected_category": "subscriptions"
+    },
+    {
+      "date": "2026-01-12T11:30:00",
+      "raw_desc": "UPI/P2M/601123333333/BLINKIT/UTIB/blinkit@axisbank/Order991",
+      "amount": 1200.0,
+      "type": "debit",
+      "expected_merchant": "Blinkit",
+      "expected_category": "groceries"
+    },
+    {
+      "date": "2026-01-15T19:00:00",
+      "raw_desc": "UPI-UBER INDIA-uber@icici-601154444444-Airport",
+      "amount": 680.0,
+      "type": "debit",
+      "expected_merchant": "Uber",
+      "expected_category": "transport"
+    },
+    {
+      "date": "2026-01-18T14:00:00",
+      "raw_desc": "BIL/INFT/0012345678/BESCOM ELECTRICITY",
+      "amount": 1850.0,
+      "type": "debit",
+      "expected_merchant": "Electricity Bill",
+      "expected_category": "utilities"
+    },
+    {
+      "date": "2026-01-22T16:10:00",
+      "raw_desc": "POS 4321XXXXXXXX9876 APOLLO PHARMACY BLR",
+      "amount": 620.0,
+      "type": "debit",
+      "expected_merchant": "Apollo Pharmacy",
+      "expected_category": "healthcare"
+    },
+    {
+      "date": "2026-01-25T12:00:00",
+      "raw_desc": "UPI/DR/601255555555/SHREE GANESH KIRANA/SBIN/9876543210@ybl",
+      "amount": 480.0,
+      "type": "debit",
+      "expected_merchant": "Shree Ganesh Kirana",
+      "expected_category": "groceries"
+    },
+    {
+      "date": "2026-02-01T09:05:00",
+      "raw_desc": "NEFT CR-HDFC0000240-ACME TECH PVT LTD SALARY-N260201001",
+      "amount": 125000.0,
+      "type": "credit",
+      "expected_merchant": "Salary",
+      "expected_category": "salary_income"
+    },
+    {
+      "date": "2026-02-03T10:00:00",
+      "raw_desc": "IMPS-OUT/602031234567/HOUSE RENT PAYMENT-RAMESH",
+      "amount": 28000.0,
+      "type": "debit",
+      "expected_merchant": "Rent Payment",
+      "expected_category": "rent_housing"
+    },
+    {
+      "date": "2026-02-05T20:15:00",
+      "raw_desc": "ACH D- NETFLIX ENTERTAINMENT SERVICES-981235",
+      "amount": 649.0,
+      "type": "debit",
+      "expected_merchant": "Netflix",
+      "expected_category": "subscriptions"
+    },
+    {
+      "date": "2026-02-06T13:00:00",
+      "raw_desc": "UPI/DR/602061111111/SWIGGY/ICIC/swiggy@icici/Lunch",
+      "amount": 520.0,
+      "type": "debit",
+      "expected_merchant": "Swiggy",
+      "expected_category": "food_delivery"
+    },
+    {
+      "date": "2026-02-07T14:00:00",
+      "raw_desc": "UPI/DR/602071111112/SWIGGY/ICIC/swiggy@icici/Lunch",
+      "amount": 520.0,
+      "type": "debit",
+      "expected_merchant": "Swiggy",
+      "expected_category": "food_delivery"
+    },
+    {
+      "date": "2026-02-10T08:05:00",
+      "raw_desc": "NACH-DB-SPOTIFY INDIA PVT LTD-77413",
+      "amount": 119.0,
+      "type": "debit",
+      "expected_merchant": "Spotify",
+      "expected_category": "subscriptions"
+    },
+    {
+      "date": "2026-02-11T17:00:00",
+      "raw_desc": "UPI/P2M/602112222222/SWIGGY INSTAMART/ICIC/instamart@icici",
+      "amount": 1500.0,
+      "type": "debit",
+      "expected_merchant": "Swiggy Instamart",
+      "expected_category": "groceries"
+    },
+    {
+      "date": "2026-02-14T10:00:00",
+      "raw_desc": "UPI-UBER INDIA-uber@icici-602143333333-Ride",
+      "amount": 350.0,
+      "type": "debit",
+      "expected_merchant": "Uber",
+      "expected_category": "transport"
+    },
+    {
+      "date": "2026-02-16T14:00:00",
+      "raw_desc": "UPI-UBER INDIA-uber@icici-602163333334-Ride",
+      "amount": 350.0,
+      "type": "debit",
+      "expected_merchant": "Uber",
+      "expected_category": "transport"
+    },
+    {
+      "date": "2026-02-18T14:30:00",
+      "raw_desc": "BIL/INFT/0012345679/BESCOM ELECTRICITY",
+      "amount": 2100.0,
+      "type": "debit",
+      "expected_merchant": "Electricity Bill",
+      "expected_category": "utilities"
+    },
+    {
+      "date": "2026-02-21T19:00:00",
+      "raw_desc": "UPI/DR/602214444444/AMAZON PAY INDIA/UTIB/amazonpay@axisbank",
+      "amount": 2400.0,
+      "type": "debit",
+      "expected_merchant": "Amazon",
+      "expected_category": "shopping"
+    },
+    {
+      "date": "2026-03-01T09:00:00",
+      "raw_desc": "NEFT CR-HDFC0000240-ACME TECH PVT LTD SALARY-N260301001",
+      "amount": 125000.0,
+      "type": "credit",
+      "expected_merchant": "Salary",
+      "expected_category": "salary_income"
+    },
+    {
+      "date": "2026-03-03T10:05:00",
+      "raw_desc": "IMPS-OUT/603031234567/HOUSE RENT PAYMENT-RAMESH",
+      "amount": 28000.0,
+      "type": "debit",
+      "expected_merchant": "Rent Payment",
+      "expected_category": "rent_housing"
+    },
+    {
+      "date": "2026-03-05T20:10:00",
+      "raw_desc": "ACH D- NETFLIX ENTERTAINMENT SERVICES-981236",
+      "amount": 649.0,
+      "type": "debit",
+      "expected_merchant": "Netflix",
+      "expected_category": "subscriptions"
+    },
+    {
+      "date": "2026-03-07T19:30:00",
+      "raw_desc": "UPI/DR/603071111111/ZOMATO/SBIN/zomato@okhdfcbank/Party",
+      "amount": 1800.0,
+      "type": "debit",
+      "expected_merchant": "Zomato",
+      "expected_category": "food_delivery"
+    },
+    {
+      "date": "2026-03-10T08:00:00",
+      "raw_desc": "NACH-DB-SPOTIFY INDIA PVT LTD-77414",
+      "amount": 119.0,
+      "type": "debit",
+      "expected_merchant": "Spotify",
+      "expected_category": "subscriptions"
+    },
+    {
+      "date": "2026-03-12T12:15:00",
+      "raw_desc": "UPI/DR/603122222222/SWIGGY/ICIC/swiggy@icici/TeamLunch",
+      "amount": 1400.0,
+      "type": "debit",
+      "expected_merchant": "Swiggy",
+      "expected_category": "food_delivery"
+    },
+    {
+      "date": "2026-03-14T15:00:00",
+      "raw_desc": "UPI/P2M/603143333333/ZEPTO/YESB/zepto@ybl/Groceries",
+      "amount": 1600.0,
+      "type": "debit",
+      "expected_merchant": "Zepto",
+      "expected_category": "groceries"
+    },
+    {
+      "date": "2026-03-16T09:30:00",
+      "raw_desc": "UPI/DR/603164444444/FLIPKART/HDFC/flipkart@okhdfcbank/Headphones",
+      "amount": 1299.0,
+      "type": "debit",
+      "expected_merchant": "Flipkart",
+      "expected_category": "shopping"
+    },
+    {
+      "date": "2026-03-17T10:00:00",
+      "raw_desc": "UPI/DR/603174444445/FLIPKART/HDFC/flipkart@okhdfcbank/Headphones",
+      "amount": 1299.0,
+      "type": "debit",
+      "expected_merchant": "Flipkart",
+      "expected_category": "shopping"
+    },
+    {
+      "date": "2026-03-18T14:15:00",
+      "raw_desc": "BIL/INFT/0012345680/BESCOM ELECTRICITY",
+      "amount": 1920.0,
+      "type": "debit",
+      "expected_merchant": "Electricity Bill",
+      "expected_category": "utilities"
+    },
+    {
+      "date": "2026-03-20T18:00:00",
+      "raw_desc": "UPI-UBER INDIA-uber@icici-603205555555-Airport",
+      "amount": 690.0,
+      "type": "debit",
+      "expected_merchant": "Uber",
+      "expected_category": "transport"
+    },
+    {
+      "date": "2026-03-22T20:00:00",
+      "raw_desc": "UPI/DR/603226666666/DOMINOS PIZZA/ICIC/dominos@icici",
+      "amount": 800.0,
+      "type": "debit",
+      "expected_merchant": "Domino's Pizza",
+      "expected_category": "food_delivery"
+    },
+    {
+      "date": "2026-03-25T11:00:00",
+      "raw_desc": "UPI/DR/603257777777/SHREE GANESH KIRANA/SBIN/9876543210@ybl",
+      "amount": 120.0,
+      "type": "debit",
+      "expected_merchant": "Shree Ganesh Kirana",
+      "expected_category": "groceries"
+    }
+  ],
+  "expected_anomalies": {
+    "duplicate_debits": [
+      {"merchant": "Swiggy", "amount": 520.0},
+      {"merchant": "Flipkart", "amount": 1299.0}
+    ],
+    "recurring_subscriptions": [
+      {"merchant": "Netflix"},
+      {"merchant": "Spotify"}
+    ],
+    "category_spikes": [
+      {"category": "food_delivery", "month": "2026-03"}
+    ]
+  },
+  "queries": [
+    {
+      "id": "q1_food_total",
+      "prompt": "What is my total debit spend on food_delivery across the entire statement?",
+      "expected_number": 6040.0,
+      "expected_tools": ["query_spend"],
+      "offline_pipeline": [
+        {"$match": {"type": "debit", "category": "food_delivery"}},
+        {"$group": {"_id": null, "total": {"$sum": "$amount"}}}
+      ]
+    },
+    {
+      "id": "q2_swiggy_total",
+      "prompt": "How much did I spend on Swiggy (excluding Swiggy Instamart) in total?",
+      "expected_number": 2890.0,
+      "expected_tools": ["query_spend"],
+      "offline_pipeline": [
+        {"$match": {"type": "debit", "merchant": "Swiggy"}},
+        {"$group": {"_id": null, "total": {"$sum": "$amount"}}}
+      ]
+    },
+    {
+      "id": "q3_subscription_annual",
+      "prompt": "What is my total estimated annual cost across all recurring monthly subscriptions?",
+      "expected_number": 9216.0,
+      "expected_tools": ["detect_anomalies", "calculate"]
+    },
+    {
+      "id": "q4_duplicate_total",
+      "prompt": "Audit my statement for duplicate debits within 48 hours and compute the combined duplicate charge amount.",
+      "expected_number": 1819.0,
+      "expected_tools": ["detect_anomalies", "calculate"]
+    },
+    {
+      "id": "q5_march_spike",
+      "prompt": "Which spend category spiked above 30% in March 2026 and what was its exact March spend?",
+      "expected_number": 4000.0,
+      "expected_keyword": "food",
+      "expected_tools": ["detect_anomalies"]
+    }
+  ]
+}

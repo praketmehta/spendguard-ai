@@ -1,0 +1,1 @@
+"""SpendGuard AI pytest suite."""

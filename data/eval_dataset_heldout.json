@@ -1,0 +1,92 @@
+{
+  "statement_id": "eval-stmt-india-heldout-10",
+  "description": "10-row held-out generalization set of unseen noisy Indian UPI/gateway merchants with zero overlap with regex rules, prompt few-shots, or eval_dataset_hard.json.",
+  "transactions": [
+    {
+      "date": "01-04-2026",
+      "raw_desc": "UPI/DR/604011000001/CASHFREE*WAKEFIT SOLUTIONS/HDFC/cf@hdfcbank",
+      "amount": 3499.0,
+      "type": "debit",
+      "expected_merchant": "Wakefit",
+      "expected_category": "shopping"
+    },
+    {
+      "date": "02 Apr 26",
+      "raw_desc": "UPI/DR/604021000002/RAZORPAY*PORTER LOGISTICS/ICIC/rzp@icici",
+      "amount": 285.0,
+      "type": "debit",
+      "expected_merchant": "Porter",
+      "expected_category": "transport"
+    },
+    {
+      "date": "03/04/2026",
+      "raw_desc": "UPI/DR/604031000003/PAYU*SPICEJET AIRLINES/UTIB/payu@axisbank",
+      "amount": 5420.0,
+      "type": "debit",
+      "expected_merchant": "SpiceJet",
+      "expected_category": "travel"
+    },
+    {
+      "date": "04-04-2026",
+      "raw_desc": "UPI/DR/604041000004/BHARATPE.8812345@yesb/CHAAYOS CAFE",
+      "amount": 290.0,
+      "type": "debit",
+      "expected_merchant": "Chaayos",
+      "expected_category": "food_delivery"
+    },
+    {
+      "date": "05 Apr 26",
+      "raw_desc": "UPI/DR/604051000005/PAYTMQR44112233@paytm/MORE SUPERMARKET RETAIL",
+      "amount": 1140.0,
+      "type": "debit",
+      "expected_merchant": "More Supermarket",
+      "expected_category": "groceries"
+    },
+    {
+      "date": "06/04/2026",
+      "raw_desc": "UPI/DR/604061000006/THYROCARE TECHNOLOGIES/SBIN/thyrocare@oksbi",
+      "amount": 1299.0,
+      "type": "debit",
+      "expected_merchant": "Thyrocare",
+      "expected_category": "healthcare"
+    },
+    {
+      "date": "07-04-2026",
+      "raw_desc": "UPI/DR/604071000007/BOAT LIFESTYLE MARKETPLACE/HDFC/boat@okhdfcbank",
+      "amount": 1599.0,
+      "type": "debit",
+      "expected_merchant": "boAt",
+      "expected_category": "shopping"
+    },
+    {
+      "date": "08 Apr 26",
+      "raw_desc": "UPI/DR/604081000008/RAZORPAY*CANVA PRO/ICIC/rzp@icici",
+      "amount": 499.0,
+      "type": "debit",
+      "expected_merchant": "Canva",
+      "expected_category": "subscriptions"
+    },
+    {
+      "date": "09/04/2026",
+      "raw_desc": "UPI/DR/604091000009/ANANYA NAIR/OKAXIS/ananya.nair@okaxis",
+      "amount": 2200.0,
+      "type": "debit",
+      "expected_merchant": "Ananya Nair",
+      "expected_category": "peer_transfer"
+    },
+    {
+      "date": "10-04-2026",
+      "raw_desc": "UPI/DR/604101000010/BIKANERVALA FOODS/YESB/bikanervala@ybl",
+      "amount": 610.0,
+      "type": "debit",
+      "expected_merchant": "Bikanervala",
+      "expected_category": "food_delivery"
+    }
+  ],
+  "expected_anomalies": {
+    "duplicate_debits": [],
+    "recurring_subscriptions": [],
+    "category_spikes": []
+  },
+  "queries": []
+}
