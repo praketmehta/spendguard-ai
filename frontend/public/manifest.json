@@ -1,0 +1,19 @@
+{
+  "name": "SpendGuard AI — Financial Audit Cockpit",
+  "short_name": "SpendGuard",
+  "description": "AI-first financial audit cockpit for Indian bank and UPI statements",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0E1116",
+  "theme_color": "#0E1116",
+  "categories": ["finance", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

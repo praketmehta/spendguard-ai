@@ -103,3 +103,33 @@ export interface ChatMessage {
   error?: string;
   feedback?: "up" | "down";
 }
+
+export type ThemeMode = "dark" | "light";
+export type MobileTab = "insights" | "chat";
+export type AnomalyTab = "duplicates" | "subscriptions" | "spikes";
+export type FeedFilter = "all" | "anomalies" | "debits" | "credits";
+
+export type FeedItemKind =
+  | "transaction"
+  | "duplicate"
+  | "subscription"
+  | "spike";
+
+export interface FeedItem {
+  id: string;
+  kind: FeedItemKind;
+  date: string;
+  sortTime: number;
+  merchant: string;
+  category: string;
+  amount: number;
+  type: "debit" | "credit";
+  isAnomaly: boolean;
+  anomalyTags: Array<"duplicate" | "subscription" | "spike">;
+  rawNarration: string[];
+  auditPrompt: string;
+  transaction?: Transaction;
+  duplicate?: DuplicateDebitFlag;
+  subscription?: RecurringSubscriptionFlag;
+  spike?: CategorySpikeFlag;
+}

@@ -1,396 +1,675 @@
-import { useState } from "react";
 import {
-  Bot,
-  ChevronDown,
-  ChevronRight,
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  AlertCircle,
+  ArrowUp,
+  Check,
+  Database,
   Loader2,
-  Send,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  Square,
   ThumbsDown,
   ThumbsUp,
-  Wrench,
 } from "lucide-react";
 import { streamAuditQuery, submitFeedback } from "../api";
-import type { AgentStepItem, ChatMessage, TokenUsage } from "../types";
-import { SimpleMarkdown } from "./SimpleMarkdown";
+import type {
+  AgentStepItem,
+  ChatMessage,
+  StatementUploadResponse,
+  TokenUsage,
+} from "../types";
+import { formatLatency } from "../utils/format";
+import { SafeMarkdown } from "./SafeMarkdown";
+import { ToolTraceTimeline } from "./ToolTraceTimeline";
 
 interface AuditChatProps {
-  statementId: string | null;
+  activeStatement: StatementUploadResponse | null;
+  pendingPrompt: { id: number; prompt: string } | null;
+  onPendingPromptConsumed: () => void;
+  onStreamingChange: (isStreaming: boolean) => void;
 }
 
-const SUGGESTED_PROMPTS = [
-  "March 2026 mein Swiggy aur Zomato pe total kitna gross debit kharch hua?",
-  "What is my net spend on Swiggy after subtracting any refunds?",
-  "What percentage of total gross debit went to food_delivery? Round to 2 decimals.",
-  "Audit my duplicate debits within 48 hours and total duplicate amount.",
+const STARTER_PROMPTS = [
+  {
+    label: "Duplicate debits check",
+    prompt: "Find all duplicate debits within 48 hours and total the extra exposure.",
+  },
+  {
+    label: "Swiggy vs Zomato kitna?",
+    prompt: "Mera Swiggy aur Zomato pe total spend kitna hai? Percentage split calculate karo.",
+  },
+  {
+    label: "Recurring subscriptions",
+    prompt: "List all recurring subscriptions with estimated annual cost.",
+  },
+  {
+    label: "Category spend spikes",
+    prompt: "Which spend categories spiked >30% above baseline average and why?",
+  },
+  {
+    label: "Top 5 merchants",
+    prompt: "Show my top 5 merchants by total debit spend with exact transaction counts.",
+  },
+  {
+    label: "Sabse bada kharcha?",
+    prompt: "Is statement me mere 5 sabse bade transactions kaunse hain? Table bana ke do.",
+  },
 ];
 
-export function AuditChat({ statementId }: AuditChatProps) {
+function makeId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+export function AuditChat({
+  activeStatement,
+  pendingPrompt,
+  onPendingPromptConsumed,
+  onStreamingChange,
+}: AuditChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
-  const [expandedSteps, setExpandedSteps] = useState<Record<string, boolean>>({});
-  const [feedbackBusy, setFeedbackBusy] = useState<Record<string, boolean>>({});
+  const [showQuickPrompts, setShowQuickPrompts] = useState(false);
+  const [feedbackPendingId, setFeedbackPendingId] = useState<string | null>(
+    null,
+  );
+  const [feedbackErrorId, setFeedbackErrorId] = useState<string | null>(null);
 
-  const toggleSteps = (msgId: string) => {
-    setExpandedSteps((prev) => ({ ...prev, [msgId]: !prev[msgId] }));
+  const abortRef = useRef<AbortController | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const lastConsumedPromptId = useRef<number | null>(null);
+
+  const statementId = activeStatement?.statement_id ?? null;
+
+  useEffect(() => {
+    onStreamingChange(isStreaming);
+  }, [isStreaming, onStreamingChange]);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const scrollToBottom = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, []);
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages, scrollToBottom]);
+
+  // Auto-resize composer textarea
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+  }, [input]);
+
+  const sendPrompt = useCallback(
+    async (rawPrompt: string) => {
+      const prompt = rawPrompt.trim();
+      if (!prompt) return;
+
+      // Cancel previous in-flight stream if triggered via quick audit action
+      if (abortRef.current) {
+        abortRef.current.abort();
+        abortRef.current = null;
+      }
+
+      setInput("");
+      setShowQuickPrompts(false);
+
+      const userMsg: ChatMessage = {
+        id: makeId(),
+        role: "user",
+        content: prompt,
+      };
+      const assistantId = makeId();
+      const assistantMsg: ChatMessage = {
+        id: assistantId,
+        role: "assistant",
+        content: "",
+        steps: [],
+        isStreaming: true,
+      };
+
+      setMessages((prev) => [...prev, userMsg, assistantMsg]);
+      setIsStreaming(true);
+
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      try {
+        await streamAuditQuery(
+          { prompt, statement_id: statementId },
+          (event) => {
+            setMessages((prev) =>
+              prev.map((msg) => {
+                if (msg.id !== assistantId) return msg;
+
+                if (event.event === "step") {
+                  const stepItem: AgentStepItem = {
+                    step: event.step,
+                    type: "step",
+                    status:
+                      typeof event.data.status === "string"
+                        ? event.data.status
+                        : undefined,
+                  };
+                  return { ...msg, steps: [...(msg.steps ?? []), stepItem] };
+                }
+
+                if (event.event === "tool_call") {
+                  const stepItem: AgentStepItem = {
+                    step: event.step,
+                    type: "tool_call",
+                    toolName:
+                      typeof event.data.tool_name === "string"
+                        ? event.data.tool_name
+                        : undefined,
+                    arguments:
+                      event.data.arguments &&
+                      typeof event.data.arguments === "object"
+                        ? (event.data.arguments as Record<string, unknown>)
+                        : undefined,
+                  };
+                  return { ...msg, steps: [...(msg.steps ?? []), stepItem] };
+                }
+
+                if (event.event === "tool_result") {
+                  const stepItem: AgentStepItem = {
+                    step: event.step,
+                    type: "tool_result",
+                    toolName:
+                      typeof event.data.tool_name === "string"
+                        ? event.data.tool_name
+                        : undefined,
+                    success:
+                      typeof event.data.success === "boolean"
+                        ? event.data.success
+                        : undefined,
+                    retried:
+                      typeof event.data.retried === "boolean"
+                        ? event.data.retried
+                        : undefined,
+                    latencyMs:
+                      typeof event.data.latency_ms === "number"
+                        ? event.data.latency_ms
+                        : undefined,
+                    result: event.data.result,
+                  };
+                  return { ...msg, steps: [...(msg.steps ?? []), stepItem] };
+                }
+
+                if (event.event === "final") {
+                  const tokenUsage = event.data.token_usage as
+                    | TokenUsage
+                    | undefined;
+                  return {
+                    ...msg,
+                    content:
+                      typeof event.data.answer === "string"
+                        ? event.data.answer
+                        : "",
+                    evalLogId:
+                      typeof event.data.eval_log_id === "string"
+                        ? event.data.eval_log_id
+                        : typeof event.data.run_id === "string"
+                          ? event.data.run_id
+                          : undefined,
+                    model:
+                      typeof event.data.model === "string"
+                        ? event.data.model
+                        : undefined,
+                    latencyMs:
+                      typeof event.data.latency_ms === "number"
+                        ? event.data.latency_ms
+                        : undefined,
+                    tokenUsage,
+                    estimatedCostUsd:
+                      typeof event.data.estimated_cost_usd === "number"
+                        ? event.data.estimated_cost_usd
+                        : tokenUsage?.estimated_cost_usd,
+                    isStreaming: false,
+                  };
+                }
+
+                if (event.event === "error") {
+                  return {
+                    ...msg,
+                    evalLogId:
+                      typeof event.data.eval_log_id === "string"
+                        ? event.data.eval_log_id
+                        : undefined,
+                    error:
+                      typeof event.data.error === "string"
+                        ? event.data.error
+                        : "Audit stream failed.",
+                    latencyMs:
+                      typeof event.data.latency_ms === "number"
+                        ? event.data.latency_ms
+                        : undefined,
+                    isStreaming: false,
+                  };
+                }
+
+                return msg;
+              }),
+            );
+          },
+          controller.signal,
+        );
+      } catch (err) {
+        if (controller.signal.aborted) {
+          setMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === assistantId
+                ? {
+                    ...msg,
+                    isStreaming: false,
+                    content: msg.content || "Audit request stopped.",
+                  }
+                : msg,
+            ),
+          );
+        } else {
+          setMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === assistantId
+                ? {
+                    ...msg,
+                    isStreaming: false,
+                    error:
+                      err instanceof Error
+                        ? err.message
+                        : "Connection to audit stream failed.",
+                  }
+                : msg,
+            ),
+          );
+        }
+      } finally {
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+          setIsStreaming(false);
+        }
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === assistantId && msg.isStreaming
+              ? { ...msg, isStreaming: false }
+              : msg,
+          ),
+        );
+      }
+    },
+    [statementId],
+  );
+
+  // Trigger external "Audit with AI" prompts cleanly once per id
+  useEffect(() => {
+    if (!pendingPrompt) return;
+    if (lastConsumedPromptId.current === pendingPrompt.id) return;
+    lastConsumedPromptId.current = pendingPrompt.id;
+    void sendPrompt(pendingPrompt.prompt);
+    onPendingPromptConsumed();
+  }, [pendingPrompt, sendPrompt, onPendingPromptConsumed]);
+
+  const handleStop = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setIsStreaming(false);
   };
 
-  const handleSend = async (promptText?: string) => {
-    const query = (promptText ?? input).trim();
-    if (!query || isStreaming) return;
-
-    const userMsg: ChatMessage = {
-      id: `user-${Date.now()}`,
-      role: "user",
-      content: query,
-    };
-    const assistantId = `assistant-${Date.now() + 1}`;
-    const assistantMsg: ChatMessage = {
-      id: assistantId,
-      role: "assistant",
-      content: "",
-      steps: [],
-      isStreaming: true,
-    };
-
-    setMessages((prev) => [...prev, userMsg, assistantMsg]);
-    setInput("");
-    setIsStreaming(true);
-
-    const updateAssistant = (updater: (msg: ChatMessage) => ChatMessage) => {
-      setMessages((prev) =>
-        prev.map((m) => (m.id === assistantId ? updater(m) : m)),
-      );
-    };
-
-    try {
-      await streamAuditQuery(
-        { prompt: query, statement_id: statementId },
-        (ev) => {
-          if (ev.event === "step") {
-            const stepItem: AgentStepItem = {
-              step: ev.step,
-              type: "step",
-              status: String(ev.data.status ?? "thinking"),
-            };
-            updateAssistant((m) => ({
-              ...m,
-              steps: [...(m.steps ?? []), stepItem],
-            }));
-          } else if (ev.event === "tool_call") {
-            const stepItem: AgentStepItem = {
-              step: ev.step,
-              type: "tool_call",
-              toolName: String(ev.data.tool_name ?? ""),
-              arguments: (ev.data.arguments as Record<string, unknown>) ?? {},
-            };
-            updateAssistant((m) => ({
-              ...m,
-              steps: [...(m.steps ?? []), stepItem],
-            }));
-          } else if (ev.event === "tool_result") {
-            const stepItem: AgentStepItem = {
-              step: ev.step,
-              type: "tool_result",
-              toolName: String(ev.data.tool_name ?? ""),
-              success: Boolean(ev.data.success),
-              retried: Boolean(ev.data.retried),
-              latencyMs: Number(ev.data.latency_ms ?? 0),
-              result: ev.data.result,
-            };
-            updateAssistant((m) => ({
-              ...m,
-              steps: [...(m.steps ?? []), stepItem],
-            }));
-          } else if (ev.event === "final") {
-            updateAssistant((m) => ({
-              ...m,
-              content: String(ev.data.answer ?? ""),
-              evalLogId: String(ev.data.eval_log_id ?? ev.data.run_id ?? ""),
-              model: String(ev.data.model ?? ""),
-              latencyMs: Number(ev.data.latency_ms ?? 0),
-              tokenUsage: ev.data.token_usage as TokenUsage | undefined,
-              estimatedCostUsd: Number(ev.data.estimated_cost_usd ?? 0),
-              isStreaming: false,
-            }));
-          } else if (ev.event === "error") {
-            updateAssistant((m) => ({
-              ...m,
-              error: String(ev.data.error ?? "Agent run failed"),
-              evalLogId: String(ev.data.eval_log_id ?? ev.data.run_id ?? ""),
-              model: String(ev.data.model ?? ""),
-              latencyMs: Number(ev.data.latency_ms ?? 0),
-              tokenUsage: ev.data.token_usage as TokenUsage | undefined,
-              estimatedCostUsd: Number(ev.data.estimated_cost_usd ?? 0),
-              isStreaming: false,
-            }));
-          }
-        },
-      );
-    } catch (err) {
-      updateAssistant((m) => ({
-        ...m,
-        error: err instanceof Error ? err.message : "Failed to stream response",
-        isStreaming: false,
-      }));
-    } finally {
+  const handleClear = () => {
+    if (abortRef.current) {
+      abortRef.current.abort();
+      abortRef.current = null;
       setIsStreaming(false);
     }
+    setMessages([]);
+    setShowQuickPrompts(false);
   };
 
   const handleFeedback = async (msg: ChatMessage, rating: "up" | "down") => {
-    if (!msg.evalLogId || feedbackBusy[msg.id]) return;
-    setFeedbackBusy((prev) => ({ ...prev, [msg.id]: true }));
+    if (!msg.evalLogId || msg.feedback || feedbackPendingId === msg.id) return;
+    setFeedbackPendingId(msg.id);
+    setFeedbackErrorId(null);
     try {
       await submitFeedback({ eval_log_id: msg.evalLogId, rating });
       setMessages((prev) =>
-        prev.map((m) => (m.id === msg.id ? { ...m, feedback: rating } : m)),
+        prev.map((item) =>
+          item.id === msg.id ? { ...item, feedback: rating } : item,
+        ),
       );
     } catch {
-      // Keep UI interactive if feedback request fails
+      setFeedbackErrorId(msg.id);
     } finally {
-      setFeedbackBusy((prev) => ({ ...prev, [msg.id]: false }));
+      setFeedbackPendingId(null);
+    }
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (!isStreaming && input.trim()) {
+        void sendPrompt(input);
+      }
     }
   };
 
   return (
-    <section className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900">
-            3. Live Audit Agent Chat (SSE)
-          </h2>
-          <p className="text-xs text-slate-500">
-            Bounded 5-step ReAct loop streaming real-time deterministic tool calls.
-          </p>
+    <div className="flex h-full min-h-0 flex-col bg-[var(--bg-canvas)]">
+      {/* Sticky Chat Header */}
+      <div className="shrink-0 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 px-4 py-2.5 backdrop-blur-md">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--accent-mint-border)] bg-[var(--accent-mint-bg)] text-[var(--accent-mint-text)]">
+              <Sparkles className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                  Audit Agent
+                </h2>
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full bg-[var(--accent-mint)] ${
+                    isStreaming ? "animate-sg-radar-pulse" : ""
+                  }`}
+                  title={isStreaming ? "Streaming audit response" : "Ready"}
+                />
+              </div>
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+                  <ShieldCheck className="h-2.5 w-2.5 text-[var(--accent-mint-text)]" />
+                  Zero-LLM-Math &middot; Read-Only Tools
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            {messages.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowQuickPrompts((v) => !v)}
+                  className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors ${
+                    showQuickPrompts
+                      ? "border-[var(--accent-mint-border)] bg-[var(--accent-mint-bg)] text-[var(--accent-mint-text)]"
+                      : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                  }`}
+                  title="Toggle starter prompts"
+                  aria-label="Toggle starter prompts"
+                >
+                  <Sparkles className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                  title="Clear chat"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Clear</span>
+                </button>
+              </>
+            )}
+          </div>
         </div>
-        {statementId ? (
-          <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-mono text-[11px] text-emerald-700 ring-1 ring-emerald-200">
-            scoped: {statementId.slice(0, 8)}...
+
+        {/* Statement Scope Pill */}
+        <div className="mt-2 flex items-center gap-1.5">
+          <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/70 px-2.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+            <Database className="h-2.5 w-2.5 shrink-0 text-[var(--accent-mint-text)]" />
+            <span className="truncate">
+              {activeStatement
+                ? `Scoped: ${activeStatement.filename} (${activeStatement.transaction_count})`
+                : "Scope: All MongoDB statements"}
+            </span>
           </span>
-        ) : (
-          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] text-slate-500">
-            all statements
-          </span>
-        )}
+        </div>
       </div>
 
-      {/* Quick Prompt Chips */}
-      <div className="mb-4 flex flex-wrap gap-1.5">
-        {SUGGESTED_PROMPTS.map((sample) => (
-          <button
-            key={sample}
-            type="button"
-            disabled={isStreaming}
-            onClick={() => handleSend(sample)}
-            className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-left text-xs text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-900 disabled:opacity-50"
-          >
-            {sample}
-          </button>
-        ))}
-      </div>
-
-      {/* Messages Feed */}
-      <div className="mb-4 max-h-[460px] min-h-[240px] space-y-3 overflow-y-auto rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+      {/* Message Stream */}
+      <div
+        ref={scrollContainerRef}
+        className="flex-1 overflow-y-auto px-4 py-4 sg-scroll"
+      >
         {messages.length === 0 ? (
-          <div className="flex h-48 flex-col items-center justify-center text-center text-xs text-slate-400">
-            <Bot className="mb-2 h-7 w-7 text-slate-300" />
-            <p>Ask an audit question in English or Hinglish.</p>
-            <p className="mt-1">
-              Every number is computed via MongoDB aggregations &amp; safe Python math.
-            </p>
+          <div className="flex h-full flex-col justify-between gap-6">
+            <div className="mx-auto my-auto max-w-sm text-center">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--accent-mint-border)] bg-[var(--accent-mint-bg)] text-[var(--accent-mint-text)]">
+                <ShieldCheck className="h-6 w-6" />
+              </div>
+              <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                Ask anything about your statement
+              </h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
+                Every sum, average, duplicate check, and percentage split runs
+                through deterministic MongoDB pipelines and Python math — zero
+                LLM guesswork. Supports English and Hinglish.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                Starter Audit Prompts
+              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+                {STARTER_PROMPTS.map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => void sendPrompt(item.prompt)}
+                    className="group flex min-h-[44px] flex-col items-start justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-left transition-all hover:border-[var(--accent-mint-border)] hover:bg-[var(--bg-subtle)] active:scale-[0.99]"
+                  >
+                    <span className="text-xs font-medium text-[var(--text-primary)] group-hover:text-[var(--accent-mint-text)]">
+                      {item.label}
+                    </span>
+                    <span className="mt-0.5 line-clamp-1 text-[11px] text-[var(--text-muted)]">
+                      {item.prompt}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         ) : (
-          messages.map((msg) => {
-            const toolItems = (msg.steps ?? []).filter(
-              (s) => s.type === "tool_call" || s.type === "tool_result",
-            );
-            const toolCallCount = (msg.steps ?? []).filter(
-              (s) => s.type === "tool_call",
-            ).length;
-            const isOpen = !!expandedSteps[msg.id];
+          <div className="space-y-4">
+            {messages.map((msg) => {
+              if (msg.role === "user") {
+                return (
+                  <div key={msg.id} className="flex justify-end">
+                    <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-[#34D399] px-3.5 py-2.5 text-[13px] font-medium leading-relaxed text-[#0A120F] shadow-xs">
+                      {msg.content}
+                    </div>
+                  </div>
+                );
+              }
 
-            if (msg.role === "user") {
               return (
-                <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[82%] rounded-2xl rounded-br-xs bg-slate-900 px-3.5 py-2.5 text-sm text-white">
-                    {msg.content}
+                <div
+                  key={msg.id}
+                  className="animate-sg-fade-in flex flex-col items-start"
+                >
+                  <div className="w-full max-w-[96%]">
+                    <ToolTraceTimeline
+                      steps={msg.steps ?? []}
+                      isStreaming={Boolean(msg.isStreaming)}
+                    />
+
+                    {/* Error bubble */}
+                    {msg.error && (
+                      <div className="flex items-start gap-2 rounded-xl border border-[var(--accent-coral-border)] bg-[var(--accent-coral-bg)] px-3.5 py-2.5 text-xs text-[var(--accent-coral-text)]">
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                        <div className="leading-relaxed">{msg.error}</div>
+                      </div>
+                    )}
+
+                    {/* Answer content */}
+                    {msg.content && (
+                      <div className="rounded-2xl rounded-tl-sm border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3">
+                        <SafeMarkdown content={msg.content} />
+                      </div>
+                    )}
+
+                    {/* Waiting state with no text yet */}
+                    {msg.isStreaming && !msg.content && !msg.error && (
+                      <div className="flex items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs text-[var(--text-muted)]">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent-mint)]" />
+                        <span>Auditing with deterministic tools...</span>
+                      </div>
+                    )}
+
+                    {/* Footer: Telemetry & Feedback */}
+                    {!msg.isStreaming && (msg.content || msg.error) && (
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 px-1">
+                        <div className="flex flex-wrap items-center gap-2 font-num text-[10px] text-[var(--text-muted)]">
+                          {msg.model && <span>{msg.model}</span>}
+                          {msg.latencyMs !== undefined && (
+                            <>
+                              <span className="opacity-40">&middot;</span>
+                              <span>{formatLatency(msg.latencyMs)}</span>
+                            </>
+                          )}
+                          {msg.tokenUsage && msg.tokenUsage.total_tokens > 0 && (
+                            <>
+                              <span className="opacity-40">&middot;</span>
+                              <span>
+                                {msg.tokenUsage.total_tokens.toLocaleString(
+                                  "en-IN",
+                                )}{" "}
+                                tok
+                              </span>
+                            </>
+                          )}
+                        </div>
+
+                        {msg.evalLogId && (
+                          <div className="flex items-center gap-1">
+                            {msg.feedback ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-mint-bg)] px-2 py-0.5 text-[10px] font-medium text-[var(--accent-mint-text)]">
+                                <Check className="h-3 w-3" />
+                                Saved ({msg.feedback === "up" ? "helpful" : "flagged"})
+                              </span>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={feedbackPendingId === msg.id}
+                                  onClick={() => void handleFeedback(msg, "up")}
+                                  className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-transparent text-[var(--text-muted)] transition-colors hover:border-[var(--accent-mint-border)] hover:bg-[var(--accent-mint-bg)] hover:text-[var(--accent-mint-text)] disabled:opacity-40 lg:h-8 lg:w-8"
+                                  aria-label="Mark answer helpful"
+                                  title="Helpful"
+                                >
+                                  <ThumbsUp className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={feedbackPendingId === msg.id}
+                                  onClick={() =>
+                                    void handleFeedback(msg, "down")
+                                  }
+                                  className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-transparent text-[var(--text-muted)] transition-colors hover:border-[var(--accent-coral-border)] hover:bg-[var(--accent-coral-bg)] hover:text-[var(--accent-coral-text)] disabled:opacity-40 lg:h-8 lg:w-8"
+                                  aria-label="Mark answer unhelpful"
+                                  title="Needs improvement"
+                                >
+                                  <ThumbsDown className="h-3.5 w-3.5" />
+                                </button>
+                              </>
+                            )}
+                            {feedbackErrorId === msg.id && (
+                              <span className="text-[10px] text-[var(--accent-coral-text)]">
+                                Failed
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               );
-            }
-
-            return (
-              <div key={msg.id} className="flex justify-start">
-                <div className="w-full max-w-[92%] space-y-2 rounded-2xl rounded-bl-xs border border-slate-200 bg-white p-3.5 shadow-2xs">
-                  {/* Collapsible Agent Steps */}
-                  {(toolItems.length > 0 || msg.isStreaming) && (
-                    <div className="rounded-lg border border-slate-200 bg-slate-50">
-                      <button
-                        type="button"
-                        onClick={() => toggleSteps(msg.id)}
-                        className="flex w-full items-center justify-between px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/70"
-                      >
-                        <span className="inline-flex items-center gap-1.5">
-                          {isOpen ? (
-                            <ChevronDown className="h-3.5 w-3.5" />
-                          ) : (
-                            <ChevronRight className="h-3.5 w-3.5" />
-                          )}
-                          <Wrench className="h-3.5 w-3.5 text-emerald-600" />
-                          Agent Steps ({toolCallCount} tool call
-                          {toolCallCount === 1 ? "" : "s"})
-                          {msg.isStreaming && (
-                            <Loader2 className="ml-1 h-3 w-3 animate-spin text-emerald-600" />
-                          )}
-                        </span>
-
-                        <span className="font-mono text-[11px] text-slate-500">
-                          {msg.latencyMs ? `${(msg.latencyMs / 1000).toFixed(2)}s` : ""}
-                          {msg.estimatedCostUsd !== undefined && msg.estimatedCostUsd > 0
-                            ? ` · $${msg.estimatedCostUsd.toFixed(6)}`
-                            : ""}
-                        </span>
-                      </button>
-
-                      {isOpen && (
-                        <div className="space-y-2 border-t border-slate-200 px-3 py-2.5 text-xs">
-                          {toolItems.length === 0 ? (
-                            <p className="text-slate-500">Thinking...</p>
-                          ) : (
-                            toolItems.map((item, idx) => (
-                              <div
-                                key={idx}
-                                className="rounded-md bg-white p-2 font-mono text-[11px] ring-1 ring-slate-200"
-                              >
-                                {item.type === "tool_call" ? (
-                                  <div>
-                                    <span className="font-semibold text-indigo-700">
-                                      Step {item.step} &rarr; {item.toolName}
-                                    </span>
-                                    <pre className="mt-1 overflow-x-auto whitespace-pre-wrap text-slate-600">
-                                      {JSON.stringify(item.arguments, null, 2)}
-                                    </pre>
-                                  </div>
-                                ) : (
-                                  <div>
-                                    <div className="flex items-center justify-between">
-                                      <span
-                                        className={`font-semibold ${
-                                          item.success
-                                            ? "text-emerald-700"
-                                            : "text-rose-700"
-                                        }`}
-                                      >
-                                        Result ({item.toolName})
-                                        {item.retried ? " [retried]" : ""}
-                                      </span>
-                                      <span className="text-slate-400">
-                                        {item.latencyMs?.toFixed(1)} ms
-                                      </span>
-                                    </div>
-                                    <pre className="mt-1 max-h-36 overflow-auto whitespace-pre-wrap text-slate-600">
-                                      {JSON.stringify(item.result, null, 2)}
-                                    </pre>
-                                  </div>
-                                )}
-                              </div>
-                            ))
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Assistant Final Answer or Error */}
-                  {msg.error ? (
-                    <p className="text-sm text-rose-700">{msg.error}</p>
-                  ) : msg.content ? (
-                    <SimpleMarkdown content={msg.content} />
-                  ) : (
-                    <div className="flex items-center gap-2 text-xs text-slate-500">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" />
-                      Streaming audit response...
-                    </div>
-                  )}
-
-                  {/* Footer: Model metadata + Thumbs Up / Down Feedback */}
-                  {!msg.isStreaming && msg.evalLogId && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[11px] text-slate-400">
-                      <span className="font-mono">
-                        {msg.model || "gemini"}
-                        {msg.tokenUsage
-                          ? ` · ${msg.tokenUsage.total_tokens} tok`
-                          : ""}
-                      </span>
-
-                      <div className="flex items-center gap-1.5">
-                        <span>Helpful?</span>
-                        <button
-                          type="button"
-                          disabled={feedbackBusy[msg.id]}
-                          onClick={() => handleFeedback(msg, "up")}
-                          aria-label="Thumbs up"
-                          className={`rounded-md p-1 transition ${
-                            msg.feedback === "up"
-                              ? "bg-emerald-100 text-emerald-700"
-                              : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                          }`}
-                        >
-                          <ThumbsUp className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={feedbackBusy[msg.id]}
-                          onClick={() => handleFeedback(msg, "down")}
-                          aria-label="Thumbs down"
-                          className={`rounded-md p-1 transition ${
-                            msg.feedback === "down"
-                              ? "bg-rose-100 text-rose-700"
-                              : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                          }`}
-                        >
-                          <ThumbsDown className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })
+            })}
+          </div>
         )}
       </div>
 
-      {/* Prompt Input Form */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          handleSend();
-        }}
-        className="flex items-center gap-2"
-      >
-        <input
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask about your spend, subscriptions, duplicates, or refunds..."
-          disabled={isStreaming}
-          className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 disabled:bg-slate-50"
-        />
-        <button
-          type="submit"
-          disabled={isStreaming || !input.trim()}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
-        >
+      {/* Quick Prompt Drawer (when chat has messages) */}
+      {showQuickPrompts && messages.length > 0 && (
+        <div className="shrink-0 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2">
+          <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
+            {STARTER_PROMPTS.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => void sendPrompt(item.prompt)}
+                className="inline-flex min-h-[36px] shrink-0 items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-mint-border)] hover:text-[var(--accent-mint-text)]"
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Sticky Bottom Composer */}
+      <div className="shrink-0 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 px-3 py-2.5 backdrop-blur-md pb-safe">
+        <div className="flex items-end gap-2 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-1.5 focus-within:border-[var(--accent-mint-border)]">
+          <textarea
+            ref={textareaRef}
+            rows={1}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Ask in English or Hinglish..."
+            className="max-h-32 min-h-[36px] flex-1 resize-none bg-transparent py-1.5 text-base leading-snug text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none lg:text-sm"
+            aria-label="Audit prompt"
+          />
+
           {isStreaming ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <button
+              type="button"
+              onClick={handleStop}
+              className="mb-0.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-coral-bg)] text-[var(--accent-coral-text)] border border-[var(--accent-coral-border)] transition-colors hover:bg-[var(--accent-coral)] hover:text-white lg:h-9 lg:w-9"
+              aria-label="Stop audit stream"
+              title="Stop"
+            >
+              <Square className="h-3.5 w-3.5 fill-current" />
+            </button>
           ) : (
-            <Send className="h-4 w-4" />
+            <button
+              type="button"
+              onClick={() => void sendPrompt(input)}
+              disabled={!input.trim()}
+              className="mb-0.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#34D399] text-[#0A120F] transition-all hover:bg-[#2EC28D] active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 lg:h-9 lg:w-9"
+              aria-label="Send audit prompt"
+              title="Send (Enter)"
+            >
+              <ArrowUp className="h-4 w-4" strokeWidth={2.5} />
+            </button>
           )}
-          Audit
-        </button>
-      </form>
-    </section>
+        </div>
+        <p className="mt-1.5 hidden px-1 text-[10px] text-[var(--text-muted)] lg:block">
+          Enter to send &middot; Shift+Enter for newline &middot; All figures
+          computed deterministically
+        </p>
+      </div>
+    </div>
   );
 }
